@@ -1,0 +1,44 @@
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    
+    // 1. ターゲットをYouTubeのモバイル版に設定（軽い＆ブロックされにくい）
+    const targetHost = "m.youtube.com";
+    const targetUrl = `https://${targetHost}${url.pathname}${url.search}`;
+
+    // 2. 元の通信からヘッダーをコピー
+    const newHeaders = new Headers(request.headers);
+    
+    // 3. 【超重要】「普通のWindowsパソコンのChromeブラウザ」のフリをする
+    newHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36");
+    
+    // 4. Google検索から飛んできたことにする（リファラ偽装）
+    newHeaders.set("Referer", "https://www.google.com");
+    newHeaders.set("Origin", `https://${targetHost}`);
+
+    // 5. YouTubeへリクエストを飛ばす
+    const modifiedRequest = new Request(targetUrl, {
+      method: request.method,
+      headers: newHeaders,
+      redirect: "follow",
+    });
+
+    try {
+      let response = await fetch(modifiedRequest);
+      
+      // 6. 返ってきたデータを加工してブラウザに返す
+      const newResponse = new Response(response.body, response);
+      
+      // CORS（セキュリティ制限）をガバガバにしてエラーを防ぐ
+      newResponse.headers.set("Access-Control-Allow-Origin", "*");
+      newResponse.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      // 埋め込み拒否設定を解除
+      newResponse.headers.delete("X-Frame-Options");
+      newResponse.headers.delete("Content-Security-Policy");
+
+      return newResponse;
+    } catch (e) {
+      return new Response("通信エラー: " + e.message, { status: 500 });
+    }
+  },
+};
